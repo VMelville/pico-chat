@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pico-chat</title>
+<meta name="description" content="4,761パラメーター、約6KBのWebAssemblyで動く日本語ミニ言語モデル。16個のキーだけで話せます。">
+<meta name="theme-color" content="#24424a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2324424a'/><rect x='3' y='3' width='10' height='6' fill='%23c9d8b6'/><path d='M3 11h2v2H3zM7 11h2v2H7zM11 11h2v2h-2z' fill='%23f0623d'/></svg>">
+<style>
+:root { --body: #24424a; --lcd: #c9d8b6; --ink: #17231a }
+* { box-sizing: border-box; margin: 0 }
+body {
+  height: 100dvh;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
+  background: var(--body);
+  font: 18px/1.5 "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+main {
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr);
+  gap: 12px;
+  background: var(--body);
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:hover { filter: brightness(1.1) }
+button:active { transform: translateY(2px) }
+#log, #input, .you, button { border-radius: 10px }
+#log, #input { background: var(--lcd); color: var(--ink) }
+#log {
+  border: 3px solid #16292e;
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#log::-webkit-scrollbar { width: 10px }
+#log::-webkit-scrollbar-thumb {
+  border: solid #0000;
+  border-width: 4px 4px 4px 0;
+  border-radius: 4px 8px 8px 4px;
+  background: #46573f padding-box;
+}
+#log > :first-child { margin-top: auto }
+#log p { max-width: 88% }
+#log .you {
+  align-self: flex-end;
+  padding: 4px 12px;
+  background: var(--ink);
+  color: var(--lcd);
+}
+#examples:not([hidden]), #entry { display: flex; flex-wrap: wrap; gap: 8px }
+#examples button { padding: 8px 12px; background: none; border: 1.5px solid }
+#entry { flex-wrap: nowrap }
+#input { flex: 1; padding: 0 14px; line-height: 50px; overflow: hidden; white-space: nowrap }
+#input::after { content: ""; border-left: 2px solid; animation: blink 1s steps(2, jump-none) infinite }
+@keyframes blink { to { opacity: 0 } }
+#send { padding: 0 20px; background: #f0623d; color: #1d0b05; font-weight: 700 }
+#keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px }
+#keys button {
+  height: clamp(42px, 6vh, 50px);
+  padding: 0;
+  background: #e9efec;
+  color: #16292e;
+  font-size: 22px;
+  box-shadow: 0 3px #9fb0ac;
+}
+#keys :is(:nth-child(4), :nth-child(8)) { background: #3b606a; color: #fff; font-size: 15px; font-weight: 700; box-shadow: 0 3px #16292e }
+@media (min-width: 481px) and (min-height: 461px) {
+  body { padding: 16px; background: #dfe0d3 }
+  main {
+    max-width: 420px;
+    max-height: 800px;
+    padding: 18px;
+    border-radius: 28px;
+    box-shadow: 0 18px 40px #16292e40;
+  }
+}
+@media (max-height: 460px) {
+  main { grid-template: auto 1fr / 1fr 1fr }
+  #log { grid-row: 1 / 3 }
+  #keys { grid-area: 2 / 2; align-content: end }
+}
+</style>
+</head>
+<body>
+<main>
+<div id="log" role="log" aria-label="会話" tabindex="0"><div id="examples"></div></div>
+<div id="entry"><output id="input" aria-label="メッセージ"></output><button id="send">送る</button></div>
+<div id="keys" role="group" aria-label="文字キー"></div>
+</main>
+<script type="module">
+const { step } = (await WebAssembly.instantiateStreaming(fetch("pico.wasm"))).instance.exports;
+const letters = " \n。、？！ーんなかいくたってし"; // 位置がモデルでの番号。0は開始と終了
+
+function add(parent, tag, text, onclick) {
+  const e = document.createElement(tag);
+  parent.append(e);
+  return Object.assign(e, { textContent: text, onclick });
+}
+
+function talk(text) {
+  if (!text) return;
+  let id = step(0), reply = "";
+  for (const c of text + "\n") id = step(letters.indexOf(c));
+  for (; id && reply.length < 60; id = step(id)) reply += letters[id];
+  examples.hidden = true;
+  add(log, "p", text).className = "you";
+  add(log, "p", reply);
+  log.scrollTop = log.scrollHeight;
+  input.textContent = "";
+}
+
+for (const k of "い か く 消す し た っ 全消し て な ん ー 、 。 ？ ！".split(" "))
+  add(keys, "button", k, () => {
+    const text = input.textContent;
+    input.textContent = k === "全消し" ? "" : k === "消す" ? text.slice(0, -1) : (text + k).slice(0, 60);
+    input.scrollLeft = input.scrollWidth;
+  });
+
+const list = ("かし、かった？ なし、くいたい？ かなしい。 いたい。 かし、たかかった。 なし、くった。 なん、くっていい？ " +
+  "かっていい？ いなか、いって。 いっていい？ たんか、かいた？ かんしんした？ くし、なくした。 くし、かくした？ " +
+  "かし、かって。 なんかいかった？ かんたん？ たたかった？ なんてかいた？ なし、かった。").split(" ");
+for (let i = 0; i < 3; i++) {
+  const [text] = list.splice(Math.random() * list.length, 1);
+  add(examples, "button", text, () => talk(text));
+}
+send.onclick = () => talk(input.textContent);
+</script>
+</body>
+</html>
