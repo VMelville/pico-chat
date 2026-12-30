@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>pico-chat</title>
-<meta name="description" content="WebAssemblyで動く日本語ミニ言語モデル。4,761パラメーターの1.0と、22,656パラメーターの2.0。16個のキーだけで話せます。">
+<meta name="description" content="WebAssemblyで動く日本語ミニ言語モデル。4,761パラメーターの1.0と、22,656パラメーターの2.0・2.1。16個のキーだけで話せます。">
 <meta name="theme-color" content="#24424a">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%2324424a'/><rect x='3' y='3' width='10' height='6' fill='%23c9d8b6'/><path d='M3 11h2v2H3zM7 11h2v2H7zM11 11h2v2h-2z' fill='%23f0623d'/></svg>">
 <style>
@@ -116,6 +116,7 @@ button:active { transform: translateY(2px) }
 <script type="module">
 // letters: 位置がモデルでの番号。0は開始と終了
 // start: 最初に読ませる番号、end: 質問の終わりの番号
+// ending: 返事の終わりの点数から引く数。大きいほど返事が長くなる。2.1だけが使う
 const versions = {
   "pico-chat 1.0（4,761パラメーター）": {
     file: "pico.wasm", start: 0, end: 1,
@@ -134,7 +135,10 @@ const versions = {
       "いっていい？ できるかな？ いきたくない。",
   },
 };
-const temperature = .5; // 2.0だけが使う。低いほど、いつも同じ返事になる
+versions["pico-chat 2.1（22,656パラメーター）"] = {
+  ...versions["pico-chat 2.0（22,656パラメーター）"], file: "pico21.wasm", ending: 0,
+};
+const temperature = .5; // 2.0と2.1が使う。低いほど、いつも同じ返事になる
 let model, step;
 
 function add(parent, tag, text, onclick) {
@@ -145,7 +149,7 @@ function add(parent, tag, text, onclick) {
 
 function talk(text) {
   if (!text) return;
-  const next = id => step(id, Math.random(), temperature);
+  const next = id => step(id, Math.random(), temperature, model.ending);
   let id, reply = "";
   next(model.start);
   for (const c of text) next(model.letters.indexOf(c));
@@ -180,7 +184,7 @@ async function use(name) {
 }
 
 for (const name in versions) add(models, "option", name);
-models.selectedIndex = 1;
+models.selectedIndex = 2;
 models.onchange = () => use(models.value);
 send.onclick = () => talk(input.textContent);
 use(models.value);
